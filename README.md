@@ -1,10 +1,10 @@
 # จดบาท (Jotbath)
 
-แอปจดรายรับรายจ่ายแบบ PWA ภาษาไทย ติดตั้งบนหน้าจอโฮมของ iPhone/Android ได้ ข้อมูลทั้งหมดเก็บใน Google Drive ของผู้ใช้เอง ไม่มีเซิร์ฟเวอร์ฐานข้อมูลของเรา และใช้บริการฟรีทั้งหมด
+แอปจดรายรับรายจ่ายแบบ PWA ภาษาไทย ติดตั้งบนหน้าจอโฮมของ iPhone/Android ได้ ข้อมูลเก็บใน Google Drive ของผู้ใช้เอง ไม่มีฐานข้อมูลฝั่งเซิร์ฟเวอร์ และใช้บริการฟรีทั้งหมด
 
-เปิดใช้งาน: https://khowoatt.github.io/jotbath/
+เปิดใช้งาน: https://khowoatt.github.io/jotbath/ (ลองโหมดทดลองได้โดยไม่ต้อง login)
 
-## ภาพรวมระบบ
+## สถาปัตยกรรม
 
 ```mermaid
 flowchart TD
@@ -18,28 +18,61 @@ flowchart TD
   AP --> PWA
 ```
 
-| ส่วน | บริการ | หน้าที่ | ค่าใช้จ่าย |
-|---|---|---|---|
-| โฮสต์แอป | GitHub Pages | เสิร์ฟไฟล์ static | ฟรี |
-| Login | Google OAuth (token flow) | ยืนยันตัวตนด้วย Gmail | ฟรี |
-| เก็บข้อมูล | Google Drive appDataFolder | เก็บไฟล์ `jotbath.json` ของผู้ใช้ | ฟรี (ใช้โควตา Drive ของผู้ใช้) |
-| แจ้งเตือน | Cloudflare Worker + KV + Cron | ส่ง Web Push ตามเวลา | ฟรี (free tier) |
-| ตัวกลาง Push | Apple Push (APNs) | ส่งต่อแจ้งเตือนถึง iPhone | ฟรี |
+- ไม่มี backend ของเราเอง: ข้อมูลการเงินอยู่ใน Drive ของผู้ใช้ ส่วน Worker มีไว้ส่ง Web Push อย่างเดียว
+- แอปเป็นไฟล์ static ล้วน ไม่มี build step แก้ไฟล์แล้ว commit ก็ deploy ได้เลย
 
-## โครงสร้างไฟล์ใน repo
+## ไฟล์ใน repo
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `index.html` | ตัวแอปทั้งหมด (UI, ตรรกะ, เมนูทุกหน้า) |
-| `cloud.js` | Login Google, อ่านเขียน Drive, สมัคร/ยกเลิก Web Push |
-| `sw.js` | Service Worker: cache ไฟล์ให้ใช้ออฟไลน์ และรับ push แสดงแจ้งเตือน |
-| `config.js` | ค่าตั้ง 3 ค่า: `GOOGLE_CLIENT_ID`, `PUSH_API`, `VAPID_PUBLIC_KEY` |
-| `manifest.webmanifest` | ข้อมูลติดตั้งแอป ชื่อ ไอคอน สี |
-| `icons/` | ไอคอนแอป 192, 512 และ maskable |
+| `index.html` | ตัวแอปทั้งหมดในไฟล์เดียว (CSS, UI, ตรรกะ) ประมาณ 1,300 บรรทัด |
+| `cloud.js` | Login Google, อ่านเขียน Drive, sync, สมัคร/ยกเลิก Web Push |
+| `sw.js` | Service Worker: cache แบบ network-first และรับ push แสดงแจ้งเตือน |
+| `config.js` | ค่าตั้ง: `GOOGLE_CLIENT_ID`, `PUSH_API`, `VAPID_PUBLIC_KEY` |
+| `manifest.webmanifest`, `icons/` | ข้อมูลติดตั้งแอปและไอคอน |
+| `worker/worker.js` | โค้ด Cloudflare Worker (API สมัครรับแจ้งเตือน + cron ส่ง push) |
+| `worker/wrangler.toml` | ตัวอย่างค่า deploy ด้วย wrangler (ไม่ใช้ก็ได้ ถ้า deploy ผ่านหน้าเว็บ Cloudflare) |
+| `worker/gen-vapid.mjs` | สคริปต์สร้างคู่กุญแจ VAPID ด้วย `node gen-vapid.mjs` |
 
-โค้ด Worker (`worker.js`) อยู่ใน Cloudflare ไม่ได้อยู่ใน repo นี้
+## เริ่มพัฒนา
 
-## การ login และ sync ข้อมูล
+**รันในเครื่อง** (ไม่ต้องติดตั้งอะไรเพิ่ม):
+
+```
+python3 -m http.server 8080
+```
+
+เปิด `http://localhost:8080` แล้วกด "ลองใช้ด้วยข้อมูลตัวอย่าง" จะเข้าโหมด demo ที่ใช้ข้อมูลตัวอย่างใน localStorage ไม่ต้อง login และไม่แตะ Drive
+
+**ทดสอบ login และ sync ในเครื่อง** ต้องเพิ่ม `http://localhost:8080` ใน JavaScript origins และ `http://localhost:8080/` ใน redirect URIs ของ OAuth Client ใน Google Cloud แล้วใช้ Gmail ที่เป็น test user
+
+**ตั้งระบบของตัวเองทั้งชุด** (ถ้า fork ไปทำต่อ):
+
+1. เปิด GitHub Pages (branch `main`, root)
+2. Google Cloud: Google Auth Platform แบบ External (Testing), scope `drive.appdata`, OAuth Client แบบ Web ใส่ origin และ redirect URI ของ Pages, เพิ่ม Gmail เป็น test user
+3. Cloudflare: สร้าง Worker จาก `worker/worker.js`, ผูก KV ชื่อ `SUBS`, ตั้ง cron `0 * * * *`
+4. สร้างกุญแจด้วย `node worker/gen-vapid.mjs` ใส่ public key ใน `config.js` และ Worker ใส่ private key เป็น Secret ใน Worker เท่านั้น ห้าม commit
+5. ใส่ค่าใน `config.js` แล้ว commit
+
+ตัวแปรของ Worker: `ALLOWED_ORIGIN` (เช่น `https://khowoatt.github.io`), `VAPID_SUBJECT` (`mailto:...`), `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Secret)
+
+## โครงโค้ดใน `index.html`
+
+| ส่วน | อธิบาย |
+|---|---|
+| `S` | สถานะข้อมูลทั้งหมดของผู้ใช้ (ตรงกับ `jotbath.json`) ผ่าน `norm()` เติมค่าเริ่มต้นให้ข้อมูลเก่า |
+| `V` | สถานะหน้าจอชั่วคราว เช่น แท็บที่เปิดอยู่ เดือนที่เลือก ไม่ถูกบันทึก |
+| `MODE` | `boot`, `login`, `user` หรือ `demo` |
+| `render()` | วาดหน้าจอใหม่ทั้งหมดด้วย string template เลือก view ตาม `V.tab` |
+| `vHome`, `vTx`, `vSummary`, `vBudget`, `vLoans`, `vYear`, `vTax`, `vData`, `vSettings` ฯลฯ | ฟังก์ชัน view แต่ละหน้า คืนค่าเป็น HTML string |
+| การจัดการ event | ผูกที่ `document` ครั้งเดียว (event delegation) ปุ่มใช้ `data-a="ชื่อ action"` และ `data-v` เป็นค่า แล้วแยกใน handler กลาง |
+| `save()` | เรียกหลังแก้ข้อมูล: เปรียบเทียบกับสถานะล่าสุด ตั้ง `_at` แล้วส่งเข้า `Cloud.queue()` |
+| `cycle(sd, off)` | คำนวณรอบเดือนจากวันตัดรอบ `sd` ใช้ทั้งหน้าจอและสรุป |
+| `BH`, `THHOL`, `bhName()` | ตารางวันหยุด (ดูหัวข้อดูแลรายปี) |
+| `pushDue()`, `dueDays()` | หาบิลและหนี้ที่ใกล้ครบกำหนด ส่งวันที่ไปให้ Worker และเก็บรายการล่าสุดใน IndexedDB ให้ `sw.js` ใช้ |
+
+รายงานและสำรองข้อมูลมีหน้า `vData` (CSV) และ `vReport` (พิมพ์เป็น PDF ผ่าน `window.print()`) ส่วน `vTax` คำนวณภาษีเงินได้โดยประมาณ
+## Login และ sync
 
 ```mermaid
 sequenceDiagram
@@ -55,33 +88,33 @@ sequenceDiagram
   Note over A,D: ทุกครั้งที่จดข้อมูล แอปเขียนทับ jotbath.json ผ่าน queue
 ```
 
-- ใช้ OAuth แบบ implicit (token flow) ด้วย redirect ใช้ได้ทั้งเบราว์เซอร์และ PWA บน iPhone
-- scope: `openid email profile https://www.googleapis.com/auth/drive.appdata` เป็น scope ที่ไม่ sensitive จึงไม่ต้องส่งให้ Google verify
-- access token อายุประมาณ 1 ชั่วโมง ถ้าหมด (HTTP 401) แอปจะ login ใหม่แบบเงียบ (`prompt=none`)
-- ข้อมูลเก็บใน `appDataFolder` จึง**ไม่เห็นในหน้า My Drive ปกติ** ดูขนาดได้ที่ Drive > การตั้งค่า > จัดการแอป
-- ออกจากระบบจะ revoke token และล้าง cache ในเครื่อง
-## โครงสร้างข้อมูล `jotbath.json`
+- OAuth แบบ implicit (token flow) ด้วย redirect ใช้ได้ทั้งเบราว์เซอร์และ PWA บน iPhone scope คือ `openid email profile https://www.googleapis.com/auth/drive.appdata` (ไม่ sensitive จึงไม่ต้องส่ง Google verify)
+- access token อายุประมาณ 1 ชั่วโมง เมื่อหมด (HTTP 401) แอป login ใหม่แบบเงียบ (`prompt=none`)
+- ไฟล์อยู่ใน `appDataFolder` จึงไม่เห็นในหน้า My Drive ดูขนาดได้ที่ Drive > การตั้งค่า > จัดการแอป
+- การเขียนใช้ debounce 1.5 วินาที (`Cloud.queue`) ข้อมูลจะติดธง `_dirty` ตั้งแต่แก้ไขจนกว่าอัปโหลดสำเร็จ ถ้าค้างอยู่จะลองส่งใหม่เมื่อกลับมาเปิดแอป
+- **กติกาแก้ขัดแย้ง** (`Cloud.pull`): ชุดที่ `_at` ใหม่กว่าชนะ ถ้าเครื่องมีข้อมูลที่ยังไม่ได้ส่ง (`_dirty`) แต่ Drive ใหม่กว่า จะใช้ข้อมูล Drive และเก็บสำเนาข้อมูลในเครื่องไว้ที่ localStorage คีย์ `jb:data:<อีเมล>:conflict`
+- เปิดแอปข้ามวันจะรีโหลดอัตโนมัติ เพื่อให้ "วันนี้" ถูกต้อง
+- ออกจากระบบจะ revoke token และล้าง cache
 
-ไฟล์เดียวเก็บสถานะทั้งหมดของแอปเป็น JSON ฟิลด์หลัก:
+## โครงสร้างข้อมูล `jotbath.json`
 
 | ฟิลด์ | ความหมาย |
 |---|---|
-| `tx` | รายการรายรับรายจ่าย (แต่ละรายการมี `id`, `date`, `type` = `in`/`out`, หมวด, `status`) |
+| `tx` | รายการรายรับรายจ่าย (`id`, `date`, `type` = `in`/`out`, หมวด, `status`) |
 | `wal` | กระเป๋า/บัญชี |
 | `cust` | หมวดย่อยที่ผู้ใช้สร้างเอง |
-| `loans` | รายการหนี้/ให้ยืม |
-| `bills` | บิลประจำเดือน |
-| `paid` | สถานะการจ่ายบิลแต่ละรอบ |
-| `budget`, `bMon`, `bMode` | งบประมาณรวม งบเฉพาะรายเดือน และโหมดงบ (`same` = เท่ากันทุกเดือน, `month` = กำหนดรายเดือน) |
-| `gb`, `gbOn` | งบรายหมวด และสวิตช์เปิดใช้งบรายหมวด |
+| `loans` | หนี้/ให้ยืม |
+| `bills`, `paid` | บิลประจำเดือน และสถานะการจ่ายแต่ละรอบ |
+| `budget`, `bMon`, `bMode` | งบรวม งบเฉพาะรายเดือน โหมดงบ (`same` เท่ากันทุกเดือน, `month` กำหนดรายเดือน) |
+| `gb`, `gbOn` | งบรายหมวด และสวิตช์เปิดใช้ |
 | `sd` | วันตัดรอบเดือน |
-| `uh` | วันหยุดที่ผู้ใช้เพิ่มเอง (รูปแบบ `YYYY-MM-DD`) |
-| `holOn`, `wkOn` | เปิด/ปิดการเลื่อนตามวันหยุดนักขัตฤกษ์ และวันเสาร์อาทิตย์ |
-| `theme`, `accent` | ธีมและสีหลัก |
+| `uh` | วันหยุดที่ผู้ใช้เพิ่มเอง (`YYYY-MM-DD`) |
+| `holOn`, `wkOn` | เลื่อนตามวันหยุดนักขัตฤกษ์ และวันเสาร์อาทิตย์ |
+| `theme`, `accent` | ธีมและสี |
 | `nid`, `lid`, `bid` | ตัวนับ id ถัดไปของรายการ หนี้ และบิล |
-| `_at` | เวลาที่แก้ล่าสุด |
+| `_at` | เวลาแก้ล่าสุด ใช้ตัดสินเวลา sync |
 
-ข้อมูลแต่ละบัญชีมี cache ใน localStorage ชื่อ `jb:data:<อีเมล>` โหมดทดลองใช้ `jb:data:demo`
+ถ้าเพิ่มฟิลด์ใหม่ ให้เติมค่าเริ่มต้นใน `norm()` เพื่อให้ข้อมูลเก่าที่ไม่มีฟิลด์นั้นยังเปิดได้
 
 ## ระบบแจ้งเตือน (Web Push)
 
@@ -96,50 +129,43 @@ sequenceDiagram
   Note over W: Cron ทุกชั่วโมง เทียบเวลาไทย
   W->>K: list prefix s:
   W->>W: ชั่วโมงตรงและถึงวันเตือนหรือไม่
-  W->>P: ส่ง Push (เข้ารหัส aes128gcm + VAPID)
-  P-->>A: ส่งต่อถึงเครื่อง sw.js แสดงแจ้งเตือน
+  W->>P: ส่ง Push แบบไม่มีเนื้อหา (t = due)
+  P-->>A: ส่งต่อถึงเครื่อง
+  Note over A: sw.js อ่านรายการบิลจาก IndexedDB แล้วสร้างข้อความเอง
   W->>K: ถ้าตอบ 404 หรือ 410 ให้ลบ subscription
 ```
 
-### API ของ Worker
+จุดออกแบบสำคัญ: Worker ส่งแค่สัญญาณ (`{t:'due', lead}`) เข้ารหัส aes128gcm พร้อม VAPID **ข้อความแจ้งเตือนจริง (ชื่อบิล ยอดเงิน) ประกอบใน `sw.js` จาก IndexedDB** (ฐาน `jotbath` ตาราง `kv` คีย์ `due`) ที่แอปเขียนไว้ จึงไม่มีข้อมูลการเงินผ่าน Worker เลย
 
 | Endpoint | หน้าที่ |
 |---|---|
 | `GET /` | เช็กสถานะ ตอบ `{"ok":true,"app":"jotbath-push"}` |
-| `POST /subscribe` | บันทึก subscription พร้อม `days` (วันที่ 1-31), `lead` (เตือนล่วงหน้า 0, 1 หรือ 3 วัน), `hour` (0-23 เวลาไทย) |
+| `POST /subscribe` | บันทึก subscription พร้อม `days` (1-31), `lead` (เตือนล่วงหน้า 0, 1 หรือ 3 วัน), `hour` (0-23 เวลาไทย) |
 | `POST /unsubscribe` | ลบ subscription ตาม `endpoint` |
-| `POST /test` | ส่ง push ทดสอบหา endpoint นั้น |
+| `POST /test` | ส่ง push ทดสอบ |
 
-- CORS จำกัดเฉพาะ origin ที่ตั้งใน `ALLOWED_ORIGIN` (`https://khowoatt.github.io`)
-- วันที่ 29-31 ในเดือนที่ไม่มีวันนั้น จะเตือนวันสุดท้ายของเดือน
-- Worker เก็บเฉพาะ subscription และเวลาเตือน **ไม่มีข้อมูลการเงินผ่าน Worker เลย**
-- ตัวแปรของ Worker: `ALLOWED_ORIGIN`, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY` (variable) และ `VAPID_PRIVATE_KEY` (Secret) พร้อม KV binding ชื่อ `SUBS` และ cron `0 * * * *`
+- CORS จำกัดเฉพาะ origin ใน `ALLOWED_ORIGIN`
+- วันที่ 29-31 ในเดือนที่ไม่มีวันนั้น เตือนวันสุดท้ายของเดือน
+- บน iOS ต้องใช้ iOS 16.4 ขึ้นไป และเพิ่มไปยังหน้าจอโฮมก่อน ถึงจะขออนุญาตแจ้งเตือนได้ ทดสอบ push ต้องใช้เครื่องจริง
 
-### ข้อจำกัดบน iOS
+## ดูแลรายปี
 
-Web Push บน iPhone ต้องใช้ iOS 16.4 ขึ้นไป และต้อง "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดแอปจากไอคอนนั้นก่อนจึงขออนุญาตแจ้งเตือนได้
+- เพิ่มวันหยุดที่เปลี่ยนวันทุกปี (วันพระใหญ่ วันชดเชย วันหยุดพิเศษ) ในตัวแปร `BH` ของ `index.html` ตอนนี้มีข้อมูลปี 2569-2570 ส่วนวันหยุดที่ตรงวันเดิมทุกปี (`THHOL`) แสดงเองอัตโนมัติ
+- ตรวจเกณฑ์ภาษีและเพดานค่าลดหย่อน (ฝังอยู่ในโค้ด) ต้นปีทุกปี
+- ตัวเลือกปีในหน้าสรุปและกราฟเพิ่มเองอัตโนมัติ
+- ถ้าแก้รายการไฟล์ที่ cache ใน `sw.js` (`SHELL`) ให้เปลี่ยนค่า `V` (เช่น `jb-v2`) เพื่อล้างแคชเก่า ปกติ SW เป็น network-first ไม่ต้องทำอะไรเมื่อแก้โค้ดทั่วไป
 
-## ความปลอดภัยและความเป็นส่วนตัว
+## ข้อจำกัดและความเป็นส่วนตัว
 
-- ข้อมูลการเงินอยู่ใน Drive ของผู้ใช้เท่านั้น แอปเห็นได้เฉพาะไฟล์ของตัวเอง (appData)
-- VAPID private key เก็บเป็น Secret ใน Cloudflare ไม่อยู่ใน repo
-- Google Cloud อยู่ในโหมด Testing: เฉพาะ Gmail ที่เพิ่มเป็น test user (สูงสุด 100 คน) เท่านั้นที่ login ได้ ถ้าจะเปิดสาธารณะต้องส่งให้ Google verify แอป
+- Google Cloud อยู่ในโหมด Testing: เฉพาะ Gmail ที่เพิ่มเป็น test user (สูงสุด 100 คน) login ได้ ถ้าจะเปิดสาธารณะต้องส่งให้ Google verify
+- การ sync เป็นแบบ "ชุดล่าสุดชนะ" ทั้งไฟล์ ไม่ merge รายรายการ ใช้หลายเครื่องพร้อมกันอาจทับกันได้
+- ข้อมูลทั้งหมดอยู่ในไฟล์เดียว ถ้ามีรายการหลายหมื่นรายการอาจช้า
+- private key ของ VAPID เก็บเป็น Secret ใน Cloudflare ห้ามใส่ใน repo
 
-## การดูแลรายปี
+## แนวทางต่อยอด
 
-| งาน | ความถี่ |
-|---|---|
-| เพิ่มวันหยุดราชการที่เปลี่ยนวัน (วันพระใหญ่ วันชดเชย วันหยุดพิเศษ) ใน `index.html` ตัวแปร `BH` | ปีละครั้งหลังรัฐประกาศ ตอนนี้มีข้อมูลปี 2569-2570 |
-| ตรวจเกณฑ์ภาษีและเพดานค่าลดหย่อน (ฝังอยู่ในโค้ด) | ต้นปีทุกปี |
-| ตัวเลือกปีในหน้าสรุปและกราฟ | เพิ่มเองอัตโนมัติ |
-| วันหยุดประจำที่ตรงวันเดิมทุกปี (ปีใหม่ สงกรานต์ วันแม่ วันพ่อ ฯลฯ) | แสดงเองอัตโนมัติ |
-
-ผู้ใช้เพิ่มวันหยุดของตัวเองได้ที่ ตั้งค่า > วันหยุดที่เพิ่มเอง (ผูกกับวันที่เต็ม ไม่วนซ้ำทุกปี)
-
-## การตั้งค่าตั้งแต่ต้น (สรุป)
-
-1. อัปโหลดไฟล์ใน repo ขึ้น GitHub แล้วเปิด Pages (branch `main`, root)
-2. Google Cloud: สร้างโปรเจกต์, ตั้ง Google Auth Platform แบบ External (Testing), เพิ่ม scope `drive.appdata`, สร้าง OAuth Client แบบ Web โดยใส่ JavaScript origin `https://khowoatt.github.io` และ redirect URI `https://khowoatt.github.io/jotbath/` เพิ่ม Gmail ของผู้ใช้เป็น test user
-3. Cloudflare: สร้าง Worker `jotbath-push`, ผูก KV ชื่อ `SUBS`, ใส่ตัวแปรและ Secret ตามด้านบน, เพิ่ม cron `0 * * * *`
-4. ใส่ค่า 3 ค่าใน `config.js` (`GOOGLE_CLIENT_ID`, `PUSH_API`, `VAPID_PUBLIC_KEY`) แล้ว commit
-5. บน iPhone เปิดลิงก์ด้วย Safari แล้วเพิ่มไปยังหน้าจอโฮม
+- แยก `index.html` เป็นหลายไฟล์/โมดูล และเพิ่ม build step (เช่น Vite) ถ้าโค้ดโตขึ้น
+- ย้ายไป OAuth แบบ authorization code + PKCE เพื่อได้ refresh token (ไม่ต้อง login ใหม่ทุกชั่วโมง) ต้องมีตัวกลางแลก token
+- เพิ่มการ merge ระดับรายการเมื่อ sync แทนการเขียนทับทั้งไฟล์
+- เขียนชุดทดสอบสำหรับฟังก์ชันคำนวณ (`cycle`, ภาษี, สรุปรายเดือน)
+- ใน `index.html` มีฟังก์ชันชื่อลงท้าย `Old` (`vSummaryOld`, `vTaxOld`, `vAccountOld`, `vSheetOld`) ซึ่งน่าจะเป็นโค้ดเวอร์ชันเก่า ตรวจว่าไม่มีการเรียกใช้แล้วค่อยลบ
