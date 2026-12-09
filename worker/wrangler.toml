@@ -1,0 +1,18 @@
+# ใช้เฉพาะกรณี deploy ด้วยคำสั่ง wrangler (ถ้าใช้หน้าเว็บ Cloudflare ไม่ต้องใช้ไฟล์นี้)
+name = "jotbath-push"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[kv_namespaces]]
+binding = "SUBS"
+id = "ใส่ KV namespace id ที่สร้างไว้"
+
+[vars]
+ALLOWED_ORIGIN = "https://YOUR_GITHUB_USERNAME.github.io"
+VAPID_SUBJECT = "mailto:you@gmail.com"
+# VAPID_PUBLIC_KEY และ VAPID_PRIVATE_KEY ตั้งเป็น secret:
+#   npx wrangler secret put VAPID_PUBLIC_KEY
+#   npx wrangler secret put VAPID_PRIVATE_KEY
